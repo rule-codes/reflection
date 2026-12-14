@@ -52,6 +52,16 @@ extension Reflection {
             #expect(Reflection.name(of: ((Int) -> String).self) == "(Int) -> String")
         }
 
+        struct `Raw Name` {
+            var count = 1
+        }
+
+        @Test
+        func `raw identifiers keep their spaces`() {
+            #expect(Reflection.name(of: `Raw Name`.self).hasSuffix("`Raw Name`"))
+            #expect(Reflection.text(of: `Raw Name`()).contains("`Raw Name`(count: 1)"))
+        }
+
         static func reference(_ type: Any.Type) -> String {
             var name = String(reflecting: type)
             name.replace(#/\(unknown context at \$[0-9a-fA-F]+\)\./#, with: "")

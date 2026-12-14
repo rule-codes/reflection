@@ -46,6 +46,28 @@
             }
         }
 
+        static func spaces(_ source: UnsafeMutableBufferPointer<UInt8>, _ count: Int, _ target: UnsafeMutableBufferPointer<UInt8>) -> Int? {
+            var index = 0
+            var written = 0
+            var found = false
+            var isRaw = false
+            while index < count {
+                let byte = unsafe source[index]
+                if byte == UInt8(ascii: "`") { isRaw.toggle() }
+                if isRaw, byte == 0xC2, index + 1 < count, unsafe source[index + 1] == 0xA0 {
+                    unsafe target[written] = UInt8(ascii: " ")
+                    written += 1
+                    index += 2
+                    found = true
+                    continue
+                }
+                unsafe target[written] = byte
+                written += 1
+                index += 1
+            }
+            return found ? written : nil
+        }
+
         static func modules(_ source: UnsafeMutableBufferPointer<UInt8>, _ count: Int, _ target: UnsafeMutableBufferPointer<UInt8>) -> Int? {
             func qualifier(from start: Int) -> Int? {
                 var end = start

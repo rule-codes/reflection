@@ -35,6 +35,7 @@
                         guard optional || array || dictionary else { break }
                     }
                     _ = unsafe step(Name.modules)
+                    _ = unsafe step(Name.spaces)
                     guard changed else { return name }
                     return unsafe String(decoding: UnsafeBufferPointer(rebasing: source[..<length]), as: UTF8.self)
                 }
