@@ -1,4 +1,4 @@
-@frozen public enum Reflection {}
+public enum Reflection {}
 
 #if !hasFeature(Embedded)
     extension Reflection {

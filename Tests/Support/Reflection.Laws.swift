@@ -2,7 +2,7 @@ public import Reflection
 
 extension Reflection {
 
-    @frozen public enum Laws {}
+    public enum Laws {}
 }
 
 #if !hasFeature(Embedded)
