@@ -4,177 +4,169 @@
     }
 
     extension Reflection.Name {
-        static func unknownContexts(_ source: UnsafeMutableBufferPointer<UInt8>, _ count: Int, _ target: UnsafeMutableBufferPointer<UInt8>) -> Int? {
-            var index = 0
-            var written = 0
-            var found = false
-            while index < count {
-                if unsafe has("(unknown context at $", in: source, count, at: index) {
-                    var end = index + 21
-                    while end < count, unsafe isHex(source[end]) { end += 1 }
-                    if end > index + 21, end + 1 < count, unsafe source[end] == UInt8(ascii: ")"), unsafe source[end + 1] == UInt8(ascii: ".") {
-                        index = end + 2
-                        found = true
-                        continue
-                    }
-                }
-                unsafe target[written] = source[index]
-                written += 1
-                index += 1
-            }
-            return found ? written : nil
-        }
-
-        static func optionals(_ source: UnsafeMutableBufferPointer<UInt8>, _ count: Int, _ target: UnsafeMutableBufferPointer<UInt8>) -> Int? {
-            unsafe abbreviate("Swift.Optional<", source, count, target) { first, second in
-                guard second == nil else { return nil }
-                return ("", first, "?")
-            }
-        }
-
-        static func arrays(_ source: UnsafeMutableBufferPointer<UInt8>, _ count: Int, _ target: UnsafeMutableBufferPointer<UInt8>) -> Int? {
-            unsafe abbreviate("Swift.Array<", source, count, target) { first, second in
-                guard second == nil else { return nil }
-                return ("[", first, "]")
-            }
-        }
-
-        static func dictionaries(_ source: UnsafeMutableBufferPointer<UInt8>, _ count: Int, _ target: UnsafeMutableBufferPointer<UInt8>) -> Int? {
-            unsafe abbreviate("Swift.Dictionary<", source, count, target, pair: true) { first, second in
-                guard second != nil else { return nil }
-                return ("[", first, "]")
-            }
-        }
-
-        static func spaces(_ source: UnsafeMutableBufferPointer<UInt8>, _ count: Int, _ target: UnsafeMutableBufferPointer<UInt8>) -> Int? {
-            var index = 0
-            var written = 0
-            var found = false
-            var isRaw = false
-            while index < count {
-                let byte = unsafe source[index]
-                if byte == UInt8(ascii: "`") { isRaw.toggle() }
-                if isRaw, byte == 0xC2, index + 1 < count, unsafe source[index + 1] == 0xA0 {
-                    unsafe target[written] = UInt8(ascii: " ")
-                    written += 1
-                    index += 2
-                    found = true
-                    continue
-                }
-                unsafe target[written] = byte
-                written += 1
-                index += 1
-            }
-            return found ? written : nil
-        }
-
-        static func modules(_ source: UnsafeMutableBufferPointer<UInt8>, _ count: Int, _ target: UnsafeMutableBufferPointer<UInt8>) -> Int? {
-            func qualifier(from start: Int) -> Int? {
-                var end = start
-                while end < count, unsafe isWord(source[end]) { end += 1 }
-                guard end > start, end + 1 < count, unsafe source[end] == UInt8(ascii: ".") else { return nil }
-                let next = unsafe source[end + 1]
-                guard isWord(next) || next == UInt8(ascii: "`") else { return nil }
-                return end + 1
-            }
-            var index = 0
-            var written = 0
-            var found = false
-            while index < count {
-                if index == 0, let end = qualifier(from: 0) {
-                    index = end
-                    found = true
-                    continue
-                }
-                let byte = unsafe source[index]
-                unsafe target[written] = byte
-                written += 1
-                if !isWord(byte), byte != UInt8(ascii: "."), byte != UInt8(ascii: "`"), let end = qualifier(from: index + 1) {
-                    index = end
-                    found = true
-                    continue
-                }
-                index += 1
-            }
-            return found ? written : nil
-        }
-
-        private static func abbreviate(
-            _ prefix: StaticString,
-            _ source: UnsafeMutableBufferPointer<UInt8>,
-            _ count: Int,
-            _ target: UnsafeMutableBufferPointer<UInt8>,
-            pair: Bool = false,
-            _ form: (Range<Int>, Range<Int>?) -> (open: StaticString, Range<Int>, close: StaticString)?
-        ) -> Int? {
-            let length = prefix.utf8CodeUnitCount
-            var index = 0
-            var written = 0
-            var found = false
-            func put(_ text: StaticString) {
-                text.withUTF8Buffer { bytes in
-                    for unsafe byte in unsafe bytes {
-                        unsafe target[written] = byte
-                        written += 1
-                    }
+        static func short(_ name: String) -> String {
+            withTemporaryAllocation(of: UInt8.self, capacity: name.utf8.count) { source in
+                withTemporaryAllocation(of: UInt8.self, capacity: name.utf8.count) { target in
+                    append(name, to: &source)
+                    repeat { shorten(source.span, into: &target) } while shorten(target.span, into: &source)
+                    modules(source.span, into: &target)
+                    spaces(target.span, into: &source)
+                    return source.span.withUnsafeBufferPointer { unsafe String(decoding: $0, as: UTF8.self) }
                 }
             }
-            func put(_ range: Range<Int>) {
-                for position in range {
-                    unsafe target[written] = source[position]
-                    written += 1
-                }
-            }
-            while index < count {
-                let starts = unsafe index == 0 || !isWord(source[index - 1])
-                if starts, unsafe has(prefix, in: source, count, at: index) {
-                    let start = index + length
-                    var end = start
-                    var second: Range<Int>?
-                    var closed = false
-                    if pair {
-                        while end < count, unsafe source[end] != UInt8(ascii: ","), unsafe source[end] != UInt8(ascii: "<") { end += 1 }
-                        if end > start, end + 1 < count, unsafe source[end] == UInt8(ascii: ","), unsafe source[end + 1] == UInt8(ascii: " ") {
-                            let other = end + 2
-                            var last = other
-                            while last < count, unsafe source[last] != UInt8(ascii: "<"), unsafe source[last] != UInt8(ascii: ">") { last += 1 }
-                            if last > other, last < count, unsafe source[last] == UInt8(ascii: ">") {
-                                second = other..<last
-                                closed = true
-                            }
-                        }
-                    } else {
-                        while end < count, unsafe source[end] != UInt8(ascii: "<"), unsafe source[end] != UInt8(ascii: ">") { end += 1 }
-                        closed = unsafe end > start && end < count && source[end] == UInt8(ascii: ">")
-                    }
-                    if closed, let (open, inner, close) = form(start..<end, second) {
-                        put(open)
-                        put(inner)
-                        if let second {
-                            put(": ")
-                            put(second)
-                        }
-                        put(close)
-                        index = (second?.upperBound ?? end) + 1
-                        found = true
-                        continue
-                    }
-                }
-                unsafe target[written] = source[index]
-                written += 1
-                index += 1
-            }
-            return found ? written : nil
         }
+    }
 
-        private static func has(_ literal: StaticString, in source: UnsafeMutableBufferPointer<UInt8>, _ count: Int, at index: Int) -> Bool {
-            literal.withUTF8Buffer { bytes in
-                guard index + bytes.count <= count else { return false }
-                for offset in 0..<bytes.count where unsafe source[index + offset] != bytes[offset] { return false }
+    extension Reflection.Name {
+        @discardableResult
+        private static func shorten(_ source: Span<UInt8>, into target: inout OutputSpan<UInt8>) -> Bool {
+            rewrite(source, into: &target) { rest, target in
+                if skip("(unknown context at $", in: &rest) { return !take(from: &rest, while: isHex).isEmpty && skip(").", in: &rest) }
+                guard skip("Swift.", in: &rest) else { return false }
+                if skip("Optional<", in: &rest) { return close(&rest, into: &target, open: "", close: "?") }
+                if skip("Array<", in: &rest) { return close(&rest, into: &target, open: "[", close: "]") }
+                guard skip("Dictionary<", in: &rest) else { return false }
+                let key = take(from: &rest) { $0 != UInt8(ascii: ",") && $0 != UInt8(ascii: "<") }
+                guard !key.isEmpty, skip(", ", in: &rest) else { return false }
+                let value = take(from: &rest, while: isPlain)
+                guard !value.isEmpty, skip(">", in: &rest) else { return false }
+                append("[", to: &target)
+                append(key, to: &target)
+                append(": ", to: &target)
+                append(value, to: &target)
+                append("]", to: &target)
                 return true
             }
         }
 
+        private static func close(
+            _ rest: inout Span<UInt8>,
+            into target: inout OutputSpan<UInt8>,
+            open: String,
+            close: String
+        ) -> Bool {
+            let argument = take(from: &rest, while: isPlain)
+            guard !argument.isEmpty, skip(">", in: &rest) else { return false }
+            append(open, to: &target)
+            append(argument, to: &target)
+            append(close, to: &target)
+            return true
+        }
+
+        private static func modules(_ source: Span<UInt8>, into target: inout OutputSpan<UInt8>) {
+            var startsPath = true
+            rewrite(source, into: &target) { rest, target in
+                var path = rest
+                let isQualified = startsPath && dropModule(from: &path)
+                if isQualified { rest = path }
+                let kept = token(from: &rest)
+                startsPath = !kept.isEmpty && !isWord(kept[0]) && kept[0] != UInt8(ascii: ".") && kept[0] != UInt8(ascii: "`")
+                if isQualified { append(kept, to: &target) }
+                return isQualified
+            }
+        }
+
+        private static func spaces(_ source: Span<UInt8>, into target: inout OutputSpan<UInt8>) {
+            var isRaw = false
+            rewrite(source, into: &target) { rest, target in
+                if skip("`", in: &rest) {
+                    isRaw = !isRaw
+                    append("`", to: &target)
+                    return true
+                }
+                guard isRaw else { return false }
+                if skip("\u{A0}", in: &rest) {
+                    append(" ", to: &target)
+                } else {
+                    append(character(from: &rest), to: &target)
+                }
+                return true
+            }
+        }
+    }
+
+    extension Reflection.Name {
+        @discardableResult
+        @inline(__always)
+        private static func rewrite(
+            _ source: Span<UInt8>,
+            into target: inout OutputSpan<UInt8>,
+            _ form: (inout Span<UInt8>, inout OutputSpan<UInt8>) -> Bool
+        ) -> Bool {
+            target.removeAll()
+            var rest = source
+            var found = false
+            while !rest.isEmpty {
+                var next = rest
+                if form(&next, &target) {
+                    rest = next
+                    found = true
+                } else {
+                    append(token(from: &rest), to: &target)
+                }
+            }
+            return found
+        }
+
+        @inline(__always)
+        private static func append(_ text: String, to target: inout OutputSpan<UInt8>) {
+            append(text.utf8.span, to: &target)
+        }
+
+        @inline(__always)
+        private static func append(_ bytes: Span<UInt8>, to target: inout OutputSpan<UInt8>) {
+            for index in bytes.indices { target.append(bytes[index]) }
+        }
+
+        @_lifetime(copy rest)
+        @inline(__always)
+        private static func token(from rest: inout Span<UInt8>) -> Span<UInt8> {
+            let word = take(from: &rest, while: isWord)
+            return word.isEmpty ? character(from: &rest) : word
+        }
+
+        @_lifetime(copy rest)
+        @inline(__always)
+        private static func character(from rest: inout Span<UInt8>) -> Span<UInt8> {
+            take(from: &rest, limit: 1) { _ in true }
+        }
+
+        @_lifetime(copy rest)
+        @inline(__always)
+        private static func take(from rest: inout Span<UInt8>, limit: Int = .max, while isPart: (UInt8) -> Bool) -> Span<UInt8> {
+            let bytes = rest
+            var count = 0
+            while count < bytes.count, count < limit, isPart(bytes[count]) { count += 1 }
+            let head = bytes.extracting(first: count)
+            rest = bytes.extracting(droppingFirst: count)
+            return head
+        }
+
+        @inline(__always)
+        private static func skip(_ literal: String, in rest: inout Span<UInt8>) -> Bool {
+            let bytes = rest
+            var count = 0
+            for byte in literal.utf8 {
+                guard count < bytes.count, bytes[count] == byte else { return false }
+                count += 1
+            }
+            rest = bytes.extracting(droppingFirst: count)
+            return true
+        }
+
+        @inline(__always)
+        private static func dropModule(from rest: inout Span<UInt8>) -> Bool {
+            guard !take(from: &rest, while: isWord).isEmpty, skip(".", in: &rest) else { return false }
+            let path = rest
+            return !path.isEmpty && (isWord(path[0]) || path[0] == UInt8(ascii: "`"))
+        }
+
+        @inline(__always)
+        private static func isPlain(_ byte: UInt8) -> Bool {
+            byte != UInt8(ascii: "<") && byte != UInt8(ascii: ">")
+        }
+
+        @inline(__always)
         private static func isWord(_ byte: UInt8) -> Bool {
             switch byte {
             case UInt8(ascii: "a")...UInt8(ascii: "z"), UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "_"), 0x80...:

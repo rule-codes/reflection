@@ -1,0 +1,58 @@
+[
+  {
+    "place": "Sources/Reflection/Reflection.Name.swift short unseen",
+    "digest": "282cce24697c5866-da8b37828c27db3d",
+    "claim": "safe",
+    "reason": "The call needs a capacity of zero or more, and `name.utf8.count` in `short` is the count of a string's bytes, which is never negative.",
+    "writer": 9717
+  },
+  {
+    "place": "Sources/Reflection/Reflection.Name.swift short unseen",
+    "digest": "98b26433d85972f9-da8b37828c27db3d",
+    "claim": "safe",
+    "reason": "The call needs a capacity of zero or more, and `name.utf8.count` in `short` is the count of a string's bytes, which is never negative; it is the same count as that of `source`.",
+    "writer": 9717
+  },
+  {
+    "place": "Sources/Reflection/Reflection.Name.swift append precondition",
+    "digest": "07e33aefab5d2821-56671222706cb4b6",
+    "claim": "safe",
+    "reason": "`short` gives both spans the byte count of the name as capacity, `rewrite` empties the target first, and no rewrite writes more bytes than it takes: `close` and `shorten` write fewer bytes for the short form than the long name and brackets they skip, `modules` and `spaces` write a part of what they read, and `token` is copied as it is.",
+    "writer": 9717
+  },
+  {
+    "place": "Sources/Reflection/Reflection.Name.swift take index",
+    "digest": "b492f7d2f44330b4-56671222706cb4b6",
+    "claim": "safe",
+    "reason": "The call needs a count of zero or more. In `take`, `count` starts at 0, only grows by 1, and stops at `bytes.count`.",
+    "writer": 9717
+  },
+  {
+    "place": "Sources/Reflection/Reflection.Name.swift take index",
+    "digest": "468b51b80697976a-56671222706cb4b6",
+    "claim": "safe",
+    "reason": "The call needs a count of zero or more. In `take`, `count` starts at 0, only grows by 1, and stops at `bytes.count`.",
+    "writer": 9717
+  },
+  {
+    "place": "Sources/Reflection/Reflection.Name.swift skip index",
+    "digest": "1615527c3bd6ffbc-56671222706cb4b6",
+    "claim": "safe",
+    "reason": "The call needs a count of zero or more. In `skip`, `count` starts at 0 and only grows by 1, after the guard `count < bytes.count`.",
+    "writer": 9717
+  },
+  {
+    "place": "Sources/Reflection/Reflection.swift name unseen",
+    "digest": "b712171a4c6dc514",
+    "claim": "safe",
+    "reason": "`_typeName` takes the metatype of any type and gives its name; `name(of:)` hands over the `Any.Type` it was given, unchanged.",
+    "writer": 9717
+  },
+  {
+    "place": "Sources/Reflection/Reflection.swift Reflection.isNumberOrTruth result",
+    "digest": "c04659b353cc5664",
+    "claim": "unnoticeable",
+    "reason": "It only changes speed: a number or a Bool has a mirror without a display style, so without this shortcut `text` reaches its last case and gives the same `String(describing:)`.",
+    "writer": 9717
+  }
+]
