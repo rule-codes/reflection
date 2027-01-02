@@ -15,11 +15,15 @@ let package = Package(
         .library(name: "Reflection", targets: ["Reflection"]),
         .library(name: "Reflection Test Support", targets: ["Reflection Test Support"]),
     ],
-    dependencies: [],
+    dependencies: [
+        .package(url: "https://github.com/rule-codes/byte", branch: "main")
+    ],
     targets: [
         .target(
             name: "Reflection",
-            dependencies: [],
+            dependencies: [
+                .product(name: "Byte", package: "byte")
+            ],
             path: "Sources/Reflection"
         ),
 
